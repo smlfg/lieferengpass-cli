@@ -10,7 +10,7 @@ import sys
 from . import __version__
 from .errors import AppError
 
-COMMAND_MODULES: tuple[str, ...] = ("suche", "pruefe", "zeige")
+COMMAND_MODULES: tuple[str, ...] = ("suche", "pruefe", "zeige", "neu")
 
 JSON_HELP = "Genau ein JSON-Objekt auf stdout (vor oder nach dem Unterkommando)."
 
