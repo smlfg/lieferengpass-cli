@@ -1,92 +1,112 @@
-# UX-Spec: kurstool
+# UX-Spec: lieferengpass
 
-Diese Datei ist die Vorlage für `docs/UX.md` in jedem neuen Repo. Sie wird vor der ersten Codezeile ausgefüllt. Alle Befehle sind so abtippbar, wie ein Mensch sie im Terminal eingibt. Beispielwerte (Tool `kurstool`, Kursnummern, Mails auf `.invalid`) werden durch die echten Werte des Projekts ersetzt.
-
-Ablauf beim Ausfüllen:
-
-1. Website live öffnen und die drei wichtigsten Aufgaben eines Menschen heraussuchen.
-2. Jede Aufgabe als Sitzung mitschreiben: Befehl, Eingabe, erwartete Ausgabe.
-3. Lesende Routen und alle Formularschritte der schreibenden Aktion ergänzen.
-4. Fixtures unter `tests/fixtures/ux/` ablegen.
-5. `python tests/harness/ux_check.py --spec-only` laufen lassen; erst bei grünem UX01 weiterbauen.
+`lieferengpass` zeigt gemeldete Arzneimittel-Lieferengpässe aus der öffentlichen
+BfArM-Datenbank (PharmNet.Bund) im Terminal. Das Werkzeug ist rein lesend: keine
+Anmeldung, keine schreibenden Aktionen. Alle Befehle sind so abtippbar, wie ein
+Mensch sie im Terminal eingibt. Die Beispieldaten in den Fixtures sind
+synthetisch (erfundene Präparate, PZN und Firmen).
 
 ## Meta
 
-Das Meta-Objekt benennt den Befehlsnamen im PATH, den Installationsbefehl und alle Umgebungsvariablen. `base_url_env` ist Pflicht, sobald es Routen oder Formsteps gibt. `credential_env` führt dazu, dass das Tool einen `login`-Befehl haben muss.
-
 ```ux-meta
-{"tool": "kurstool",
- "install": "pipx install git+https://github.com/smlfg/kurstool-cli",
- "base_url_env": "KURSTOOL_BASE_URL",
- "env": {"KURSTOOL_STATUSGRUPPE": "studierende"},
- "credential_env": ["KURSTOOL_LOGIN_USER", "KURSTOOL_LOGIN_PASSWORD"]}
+{"tool": "lieferengpass",
+ "install": "pipx install git+https://github.com/smlfg/lieferengpass-cli",
+ "base_url_env": "LIEFERENGPASS_BASE_URL",
+ "env": {"LIEFERENGPASS_HEUTE": "2026-12-01"}}
 ```
+
+`LIEFERENGPASS_BASE_URL` zeigt im Test auf den Fake-Server; das Tool ruft dort
+`/public/csv` ab. `LIEFERENGPASS_HEUTE` legt nur für deterministische Tests das
+Bezugsdatum für `neu --tage` fest (Format `JJJJ-MM-TT`).
 
 ## Sitzungen
 
-Jede Sitzung ist eine Nutzer-Aufgabe. Es müssen mindestens drei sein, darunter Login, Suche per Name und eine schreibende Aktion. `$` ist ein Befehl, `>` eine Eingabe, `<` eine erwartete Ausgabe und `!` der erwartete Exit-Code. Der Installationsbefehl wird von der Harness durch eine lokale Installation in ein frisches venv ersetzt.
+### Erster Check nach der Installation
 
-### Installation und Login
-
-Der Login fragt im Terminal interaktiv nach Benutzer und Passwort. Das Passwort wird nicht angezeigt und nicht gespeichert; die Sitzung landet im Schlüsselbund oder in einer Datei mit Rechten 0600. Die Zugangsdaten stammen aus einem Testkonto, nie aus echten Daten.
+Die Installation legt den Befehl `lieferengpass` in den PATH. Danach fragt ein
+Mensch direkt nach seinem Medikament; die Antwort nennt „betroffen“ und das
+voraussichtliche Ende.
 
 ```ux-session
-$ pipx install git+https://github.com/smlfg/kurstool-cli
-< kurstool
-$ kurstool login
-< Benutzer:
-> max.mustermann@example.invalid
-< Passwort:
-> geheim
-< Login erfolgreich
+$ pipx install git+https://github.com/smlfg/lieferengpass-cli
+$ lieferengpass pruefe Amoxicillin
+< Betroffen: ja
+< Suchbegriff: Amoxicillin
+< Gefundene Meldungen: 2
+< Amoxipen 1000 mg Filmtabletten (Amoxicillin), voraussichtliches Ende: 31.01.2027 (Meldung LE2026004288)
+< Amoxipen 500 mg Filmtabletten (Amoxicillin), voraussichtliches Ende: 27.01.2027 (Meldung LE2026004271)
 ! exit 0
 ```
 
-### Kurse nach Namen suchen
+### Nach Wirkstoff suchen und eine Meldung ansehen
 
-Der Suchbegriff ist positional. Die Ausgabe zeigt Namen und Kursnummer, damit ein Mensch ohne Nachschlagen weiterarbeiten kann.
+Der Suchbegriff steht positional bzw. in `--wirkstoff`. Die Treffer sind
+durchnummeriert, damit `zeige 1` ohne Nachschlagen der Bearbeitungsnummer
+funktioniert.
 
 ```ux-session
-$ kurstool search volleyball
-< 1) Volleyball Anfänger (Kurs 32304)
-< 2) Volleyball Fortgeschritten (Kurs 32305)
+$ lieferengpass suche --wirkstoff amoxicillin
+< Gefundene Engpässe: 2
+< 1) Amoxipen 1000 mg Filmtabletten
+< Wirkstoff: Amoxicillin | ATC J01CA04 | PZN 23456789
+< Beginn: 01.06.2026 | Voraussichtliches Ende: 31.01.2027
+< 2) Amoxipen 500 mg Filmtabletten
+< Meldung LE2026004271 | Grund: Erhöhte Nachfrage
+$ lieferengpass zeige 1
+< Meldung LE2026004288
+< Arzneimittel: Amoxipen 1000 mg Filmtabletten
+< Beginn: 01.06.2026
+< Voraussichtliches Ende: 31.01.2027
+< Grund: Erhöhte Nachfrage
+< Alternativpräparat: Amoxipen 500 mg Filmtabletten
 ! exit 0
 ```
 
-### Kurs verbindlich buchen
+### Neueste Erstmeldungen der letzten Woche
 
-Die schreibende Aktion zeigt zuerst Kurs, Ort und Preis. Danach fragt sie mit Default Nein. Erst nach `j` werden alle Formularschritte bis zur endgültigen Bestätigung gesendet. Bei `N` endet der Befehl ohne Request an einen Schritt ohne `before_confirm`.
+`neu --tage 7` listet die jüngsten Erstmeldungen relativ zu `LIEFERENGPASS_HEUTE`
+(im Alltag: heute). Die Meldungsart wird clientseitig geprüft.
 
 ```ux-session
-$ kurstool book "Volleyball Anfänger"
-< Kurs: Volleyball Anfänger (32304)
-< Ort: Sporthalle Nord
-< Preis: 25,00 EUR
-< Buchung verbindlich? [j/N]
-> j
-< Buchung bestätigt
-< Bestätigungsnummer: KB-2026-0042
+$ lieferengpass neu --tage 7
+< Neueste Erstmeldungen (letzte 7 Tage): 3
+< 1) Metopress 50 mg Tabletten
+< Erstmeldung: 29.11.2026 | Voraussichtliches Ende: 31.03.2027
+< 2) Amoxipen 1000 mg Filmtabletten
+< 3) Amoxipen 500 mg Filmtabletten
+! exit 0
+```
+
+### Watchlist anlegen und prüfen
+
+Die Watchlist liegt lokal im Benutzerverzeichnis. Der erste Lauf meldet alle
+aktuellen Treffer als neu; spätere Läufe melden neue Meldungen und beendete
+Engpässe (Wegfall einer zuvor gesehenen Bearbeitungsnummer).
+
+```ux-session
+$ lieferengpass watch add "Amoxicillin"
+< Watchlist-Eintrag gespeichert: Amoxicillin
+$ lieferengpass watch
+< Watchlist: Amoxicillin
+< Treffer: 2
+< Neu: 2 | Beendet: 0
+< [neu] Amoxipen 1000 mg Filmtabletten (Meldung LE2026004288), Ende: 31.01.2027
 ! exit 0
 ```
 
 ## Lesende Routen
 
-Hier stehen alle Routen, die die Sitzungen gegen den Fake-Server brauchen. `path` wird ohne Querystring exakt verglichen; `query_contains` ist optional. Der Login ist ein POST, löst aber keine Buchung aus und gehört deshalb zu den lesenden Routen. Die Antwortdateien liegen relativ zum Repo.
+Das Tool lädt die komplette CSV einmal pro Befehl (Cache 15 Minuten). Alle
+Filter und die Suche laufen clientseitig; die Quelle kennt keine
+Query-Parameter. `Telefon` und `E-Mail` der Zulassungsinhaber werden weder
+ausgegeben noch gespeichert.
 
 ```ux-routes
-[{"method":"POST","path":"/login","response":"tests/fixtures/ux/login_erfolg.html","status":200,"content_type":"text/html; charset=utf-8"},
- {"method":"GET","path":"/kurse","query_contains":"volleyball","response":"tests/fixtures/ux/kurse.html","status":200,"content_type":"text/html; charset=utf-8"},
- {"method":"GET","path":"/kurse/32304","response":"tests/fixtures/ux/kurs_32304.html","status":200,"content_type":"text/html; charset=utf-8"}]
+[{"method":"GET","path":"/public/csv","response":"tests/fixtures/ux/lieferengpass.csv","status":200,"content_type":"text/csv; charset=utf-8"}]
 ```
 
-## Formularschritte der schreibenden Aktion
+## Keine schreibenden Aktionen
 
-Die Liste enthält ALLE Requests in Reihenfolge, bis die Buchung endgültig bestätigt ist. `sends` nennt Feldnamen, die im Body vorkommen müssen; ein `*` am Ende erlaubt Präfix-Treffer. `before_confirm: true` ist nur für Schritte erlaubt, die vor der `[j/N]`-Frage laufen und nichts verbindlich auslösen, zum Beispiel das Öffnen des Formulars. `live: erkundet` heißt lesend auf der echten Seite gesehen, `live: synthetisch` heißt nachgebaut und als solches markiert.
-
-```ux-formsteps
-[{"id":"formular_oeffnen","method":"POST","path":"/buchen/32304","sends":["kurs_id"],"response":"tests/fixtures/ux/buchen_formular.html","before_confirm":true,"live":"erkundet"},
- {"id":"teilnehmerdaten","method":"POST","path":"/buchen/32304","sends":["vorname","nachname","email","statusgruppe"],"response":"tests/fixtures/ux/buchen_uebersicht.html","live":"synthetisch"},
- {"id":"verbindlich","method":"POST","path":"/buchen/32304","sends":["bestaetigungstoken"],"response":"tests/fixtures/ux/buchen_bestaetigt.html","final":true,"live":"synthetisch"}]
-```
-
-Der letzte Schritt trägt `"final": true`. Fehlt ein Schritt oder endet die Aktion nach dem ersten Request, meldet `ux_check.py` UX08 und `ux_session.py` bricht den Lauf ab. Beide Gates müssen grün sein, bevor der Build als fertig gilt.
+Das Werkzeug ist rein lesend. Es gibt deshalb keine `ux-formsteps`, keine
+`[j/N]`-Bestätigung und keine `credential_env`. `login`, `logout` und
+`whoami` existieren nicht.
