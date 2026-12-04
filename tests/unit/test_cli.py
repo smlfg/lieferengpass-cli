@@ -5,6 +5,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+import pytest
+
 REPO = Path(__file__).resolve().parents[2]
 
 
@@ -70,3 +72,20 @@ def test_usage_fehler_mit_json_ist_ein_json_objekt():
     data = json.loads(result.stdout)
     assert data["exit"] == 2
     assert "fehler" in data
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["suche", "--klassifikation", "quatsch", "--limit", "0"],
+        ["suche", "--grund", "quatsch", "--limit", "0"],
+        ["suche", "--pzn", "abc", "--limit", "0"],
+    ],
+)
+def test_ungueltige_filterwerte_sind_usage_fehler(args):
+    result = _run(["--json", *args])
+    assert result.returncode == 2, result.stderr
+    assert "Traceback" not in result.stderr
+    data = json.loads(result.stdout)
+    assert data["exit"] == 2
+    assert "nächster schritt" in data["fehler"].lower()

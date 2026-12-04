@@ -68,6 +68,39 @@ def _limit(value: int) -> int | None:
     return None if value == 0 else value
 
 
+KLASSIFIKATION_WERTE = ("versorgungsrelevant", "versorgungskritisch")
+GRUND_WERTE = ("produktion", "produktionsproblem", "sonstige")
+
+
+def _validate_filters(args: argparse.Namespace) -> None:
+    if args.klassifikation is not None:
+        wert = args.klassifikation.strip().casefold()
+        if wert not in KLASSIFIKATION_WERTE:
+            raise AppError(
+                2,
+                f"Ungültiger Wert für --klassifikation: {args.klassifikation}. "
+                "Nächster Schritt: versorgungsrelevant oder versorgungskritisch "
+                "angeben.",
+            )
+    if args.grund is not None:
+        wert = args.grund.strip().casefold()
+        if wert not in GRUND_WERTE:
+            raise AppError(
+                2,
+                f"Ungültiger Wert für --grund: {args.grund}. "
+                "Nächster Schritt: produktion, produktionsproblem oder sonstige "
+                "angeben.",
+            )
+    if args.pzn is not None:
+        wert = args.pzn.strip()
+        if len(wert) != 8 or not wert.isdigit():
+            raise AppError(
+                2,
+                f"Ungültige PZN: {args.pzn} (erwartet 8 Ziffern). "
+                "Nächster Schritt: eine 8-stellige PZN angeben.",
+            )
+
+
 def _render(meldung: Meldung, nummer: int) -> list[str]:
     return [
         f"{nummer}) {meldung.arzneimittel}",
@@ -83,6 +116,7 @@ def _render(meldung: Meldung, nummer: int) -> list[str]:
 
 
 def run(args: argparse.Namespace, ctx) -> int:
+    _validate_filters(args)
     settings = ctx.settings
     meldungen = load_meldungen(settings)
     cutoff = make_cutoff(seit=args.seit, tage=args.tage, today=settings.today)
