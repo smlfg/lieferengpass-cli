@@ -89,3 +89,16 @@ def test_ungueltige_filterwerte_sind_usage_fehler(args):
     data = json.loads(result.stdout)
     assert data["exit"] == 2
     assert "nächster schritt" in data["fehler"].lower()
+
+
+@pytest.mark.parametrize(
+    "args",
+    [["quatsch"], ["suche", "--quatsch"], ["pruefe"]],
+)
+def test_usage_fehler_nennen_den_naechsten_schritt(args):
+    result = _run(args)
+    text = (result.stdout or "") + (result.stderr or "")
+    assert result.returncode == 2, text
+    assert "Nächster Schritt" in text, text
+    assert "--help" in text, text
+    assert "Traceback" not in text

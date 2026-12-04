@@ -19,6 +19,10 @@ class JsonArgumentParser(argparse.ArgumentParser):
     """argparse-Parser, der Usage-Fehler mit ``--json`` als JSON meldet."""
 
     def error(self, message: str) -> None:  # type: ignore[override]
+        message = (
+            f"{message} Nächster Schritt: `{self.prog} --help` zeigt die "
+            "verfügbaren Befehle und Optionen."
+        )
         if "--json" in sys.argv:
             print(json.dumps({"fehler": message, "exit": 2}, ensure_ascii=False))
             self.print_usage(sys.stderr)
