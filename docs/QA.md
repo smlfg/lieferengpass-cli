@@ -5,15 +5,17 @@
 - Installation: frisch per `pipx install git+https://github.com/smlfg/lieferengpass-cli`
   in `scratch/pipx` (Python 3.14.7), Protokoll `scratch/qa/pipx-install.log`
 - Prüfer: opencode S5 (separater Prüfer, nicht der Entwickler); am Code wurde
-  nichts geändert.
+  während der Erstprüfung nichts geändert.
+- Nachprüfung: opencode S6 am 2026-12-04; die vier FAILs wurden im Code behoben,
+  mit Tests abgesichert und erneut geprüft.
 - Live-Quelle: öffentliche BfArM-CSV, nur lesende GET-Aufrufe. `HOME`,
   Cache und State lagen während der Prüfung unter `scratch/`; der Live-Cache
   wurde nach der Prüfung gelöscht.
 - Fake-Server: `tests/harness/fake_server.py` mit den `ux-routes` aus
   `docs/UX.md`.
 
-Ergebnis: **48 OK / 52 Prüfungen, 4 FAIL**. Die vier FAILs stehen am Tabellenende
-und sind in `scratch/QA-FAILS.md` zusammengefasst.
+Ergebnis: **52 OK / 52 Prüfungen**. Die vier ursprünglichen FAILs wurden in S6
+behoben und live bzw. gegen den Fake-Server nachgeprüft.
 
 | Prüfung | Befehl | Erwartet | Ergebnis | Beleg |
 |---|---|---|---|---|
@@ -63,26 +65,26 @@ und sind in `scratch/QA-FAILS.md` zusammengefasst.
 | 44 Rechte | `stat` auf Cache/State | Ordner 0700, Dateien 0600 | OK | `scratch/qa/perms-cache-ttl.txt` |
 | 45 Cache-TTL | zwei `suche`-Aufrufe hintereinander | kein zweiter Abruf, mtime unverändert | OK | `scratch/qa/perms-cache-ttl.txt` |
 | 46 Keine Kontaktdaten in Ausgaben | Sichtprüfung der Live-Logs | kein Telefon/E-Mail in Text/JSON | OK | `scratch/qa/live-*.log` |
-| 47 Gesamte Testsuite | `scratch/venv/bin/pytest -q` | grün | OK | `scratch/qa/pytest-full.txt`: 88 passed |
-| 48 Akzeptanztests Fehler/Filter/JSON | `pytest -q tests/acceptance/…` | grün | OK | `scratch/qa/pytest-acceptance.txt`: 43 passed |
-| 49 Datenschutz: Roh-CSV im Cache | `lieferengpass pruefe Amoxicillin`, dann Cache inspizieren | Telefon/E-Mail werden nicht gespeichert | **FAIL** | Cache enthält Quellspalten `Telefon` und `E-Mail`; 385 echte Telefon- und 949 echte E-Mail-Werte bei 959 Datenzeilen (`scratch/qa/evidence-fails.txt`; Cache danach gelöscht) |
-| 50 Doppelte PZN-Zeilen | `lieferengpass --json pruefe Amoxicillin`; Fake-Duplikate + `watch` | eine Meldung je Bearbeitungsnummer bzw. unterscheidbare Ausgabe | **FAIL** | Live: `anzahl=5`, nur 3 verschiedene Bearbeitungsnummern; Fake: `watch` meldet `neu=3` bei 1 Bearbeitungsnummer (`scratch/qa/evidence-fails.txt`) |
-| 51 Ungültige Filterwerte | `suche --klassifikation quatsch`; `suche --grund quatsch`; `suche --pzn abc` | Exit 2 mit nächstem Schritt | **FAIL** | alle Exit 0 mit `anzahl: 0` (`scratch/qa/evidence-fails.txt`) |
-| 52 Usage-Fehler ohne nächsten Schritt | `lieferengpass quatsch`; `suche --quatsch`; `pruefe` | Fehler nennt nächsten Schritt | **FAIL** | nur argparse-Usage, kein „Nächster Schritt“ (`scratch/qa/evidence-fails.txt`) |
+| 47 Gesamte Testsuite | `scratch/venv/bin/pytest -q` | grün | OK | `scratch/out-pytest-s6.txt`: 99 passed (nach Fix) |
+| 48 Akzeptanztests Fehler/Filter/JSON | `pytest -q tests/acceptance/…` | grün | OK | `scratch/out-acceptance-s6.txt`: 49 passed (nach Fix) |
+| 49 Datenschutz: Roh-CSV im Cache | `lieferengpass pruefe Amoxicillin`, dann Cache inspizieren | Telefon/E-Mail werden nicht gespeichert | OK (nach Fix 7a35baf) | Live erneut geprüft: Cache ohne Spalten `Telefon`/`E-Mail`, 0 Kontaktwerte bei 959 Datenzeilen (`scratch/qa/s6-privacy.txt`) |
+| 50 Doppelte PZN-Zeilen | `lieferengpass --json pruefe Amoxicillin`; Fake-Duplikate + `watch` | eine Meldung je Bearbeitungsnummer bzw. unterscheidbare Ausgabe | OK (nach Fix 0df8edd) | Live erneut geprüft: `anzahl=3` bei 3 verschiedenen Bearbeitungsnummern; Fake-Duplikate: `watch` `neu=2` bei 2 Bearbeitungsnummern, PZN sichtbar (`scratch/qa/s6-live-pruefe.json`, `scratch/qa/s6-fake-dupes.txt`) |
+| 51 Ungültige Filterwerte | `suche --klassifikation quatsch`; `suche --grund quatsch`; `suche --pzn abc` | Exit 2 mit nächstem Schritt | OK (nach Fix 55b10f1) | Alle drei Befehle Exit 2 mit nächstem Schritt (`scratch/qa/s6-fix34.txt`) |
+| 52 Usage-Fehler ohne nächsten Schritt | `lieferengpass quatsch`; `suche --quatsch`; `pruefe` | Fehler nennt nächsten Schritt | OK (nach Fix c26575c) | Alle drei Befehle Exit 2, Meldung nennt `--help` als nächsten Schritt (`scratch/qa/s6-fix34.txt`) |
 
-## Offene FAILs
+## Behobene FAILs (S6)
 
-1. **Datenschutz: Roh-CSV im Cache enthält Telefon und E-Mail.**
-   `src/lieferengpass/source.py:338-340` schreibt die geladene CSV unverändert
-   in den Cache. Die Quelle enthält die Spalten `Telefon` und `E-Mail`; im
+1. **Behoben (7a35baf): Datenschutz: Roh-CSV im Cache enthielt Telefon und E-Mail.**
+   Vor dem Fix schrieb `src/lieferengpass/source.py:338-340` die geladene CSV
+   unverändert in den Cache. Die Quelle enthält die Spalten `Telefon` und `E-Mail`; im
    Live-Lauf waren 385 echte Telefon- und 949 echte E-Mail-Werte in 959 Zeilen
    gespeichert. Die Anforderung sagt: Telefon und E-Mail der Zulassungsinhaber
    „NICHT ausgeben, nicht speichern“. Der Cache ist zwar 0600/0700, speichert
    die Daten aber bis zu 15 Minuten. Erwartet: vor dem Cachen entfernen oder
    nur die benötigten Felder ablegen.
 
-2. **Mehrere PZN-Zeilen derselben Meldung werden als mehrere Treffer gezählt.**
-   `pruefe`, `neu` und `watch` geben pro PZN-Zeile einen Treffer aus. Dadurch
+2. **Behoben (0df8edd): Mehrere PZN-Zeilen derselben Meldung wurden als mehrere Treffer gezählt.**
+   Vor dem Fix gaben `pruefe`, `neu` und `watch` pro PZN-Zeile einen Treffer aus. Dadurch
    erscheinen identische Meldungen mehrfach (live z. B. `Amoxicillin AL TS`
    dreimal mit `LE2026004271`), und `watch` meldet `Neu: 5` für 3
    Bearbeitungsnummern. Die Watchlist verfolgt laut Schnittstelle
@@ -91,16 +93,16 @@ und sind in `scratch/QA-FAILS.md` zusammengefasst.
    `src/lieferengpass/commands/pruefe.py:54-56`,
    `src/lieferengpass/commands/neu.py:49`, `src/lieferengpass/commands/watch.py:140-147`.
 
-3. **Ungültige Filterwerte werden stillschweigend akzeptiert.**
-   `--klassifikation quatsch`, `--grund quatsch` und `--pzn abc` enden mit
-   Exit 0 und `anzahl: 0`, statt als Usage-Fehler (Exit 2) mit nächstem Schritt
+3. **Behoben (55b10f1): Ungültige Filterwerte wurden stillschweigend akzeptiert.**
+   Vor dem Fix endeten `--klassifikation quatsch`, `--grund quatsch` und
+   `--pzn abc` mit Exit 0 und `anzahl: 0`, statt als Usage-Fehler (Exit 2) mit nächstem Schritt
    zu enden. Die Schnittstelle nennt für `--klassifikation` und `--grund` feste
    Werte und für `--pzn` eine 8-stellige PZN. Relevante Stellen:
    `src/lieferengpass/commands/suche.py:35,43,46`.
 
-4. **Usage-Fehler nennen keinen nächsten Schritt.**
-   Unbekanntes Unterkommando, unbekannte Option und fehlendes Pflichtargument
-   liefern nur die argparse-Usage mit Exit 2. Die Projektregel „Fehler nennen
+4. **Behoben (c26575c): Usage-Fehler nannten keinen nächsten Schritt.**
+   Vor dem Fix lieferten unbekanntes Unterkommando, unbekannte Option und
+   fehlendes Pflichtargument nur die argparse-Usage mit Exit 2. Die Projektregel „Fehler nennen
    den nächsten Schritt“ ist damit für diese Fehlerklasse nicht erfüllt.
 
 ## Hinweise (nicht als FAIL gewertet)
