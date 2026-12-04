@@ -128,7 +128,8 @@ def test_cache_enthaelt_keine_kontaktdaten(tmp_path, monkeypatch):
     cached = next((tmp_path / "cache").glob("*.csv")).read_bytes()
     assert b"030 1234567" not in cached
     assert b"service@example.invalid" not in cached
-    assert b"Telefon" in cached
+    assert b"Telefon" not in cached
+    assert b"E-Mail" not in cached
 
 
 def test_pzn_zeilen_derselben_meldung_werden_zusammengefasst():

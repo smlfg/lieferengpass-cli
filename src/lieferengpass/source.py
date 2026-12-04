@@ -231,14 +231,10 @@ def sanitize_csv(payload: bytes) -> bytes:
     }
     if not contact:
         return payload
-    changed = False
-    for row in rows[1:]:
-        for index in contact:
-            if index < len(row) and row[index].strip():
-                row[index] = ""
-                changed = True
-    if not changed:
-        return payload
+    rows = [
+        [cell for index, cell in enumerate(row) if index not in contact]
+        for row in rows
+    ]
     buffer = io.StringIO()
     writer = csv.writer(buffer, delimiter=";", lineterminator="\n")
     writer.writerows(rows)
