@@ -207,6 +207,44 @@ def _decode(payload: bytes) -> str:
         return payload.decode("latin-1")
 
 
+CONTACT_COLUMNS = ("Telefon", "E-Mail", "E-Mail-Adresse")
+
+
+def sanitize_csv(payload: bytes) -> bytes:
+    """Entfernt Telefon und E-Mail, bevor die CSV im Cache landet."""
+    text = _decode(payload)
+    stripped = text.lstrip("\ufeff \t\r\n")
+    lines = stripped.splitlines()
+    if not lines or not lines[0].strip().casefold().startswith("pzn"):
+        return payload
+    try:
+        rows = list(csv.reader(io.StringIO(stripped), delimiter=";"))
+    except csv.Error:
+        return payload
+    if not rows:
+        return payload
+    wanted = {name.casefold() for name in CONTACT_COLUMNS}
+    contact = {
+        index
+        for index, name in enumerate(rows[0])
+        if name.strip().casefold() in wanted
+    }
+    if not contact:
+        return payload
+    changed = False
+    for row in rows[1:]:
+        for index in contact:
+            if index < len(row) and row[index].strip():
+                row[index] = ""
+                changed = True
+    if not changed:
+        return payload
+    buffer = io.StringIO()
+    writer = csv.writer(buffer, delimiter=";", lineterminator="\n")
+    writer.writerows(rows)
+    return buffer.getvalue().encode("utf-8")
+
+
 def _column_index(header: list[str], names: tuple[str, ...]) -> int | None:
     lowered = {name.strip().casefold(): index for index, name in enumerate(header)}
     for name in names:
@@ -335,9 +373,17 @@ def load_meldungen(settings: Settings) -> list[Meldung]:
             except OSError:
                 payload = None
     if payload is None:
-        payload = _fetch(settings, url)
+        payload = sanitize_csv(_fetch(settings, url))
         try:
             _write_private(cache_path, payload)
         except OSError:
             pass
+    else:
+        cleaned = sanitize_csv(payload)
+        if cleaned != payload:
+            try:
+                _write_private(cache_path, cleaned)
+            except OSError:
+                pass
+            payload = cleaned
     return parse_csv(payload)

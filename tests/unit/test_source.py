@@ -1,10 +1,12 @@
+from datetime import date
 from pathlib import Path
 
 import pytest
 
+from lieferengpass import source
 from lieferengpass.errors import AppError
 from lieferengpass.model import Meldung, to_german_date, to_iso
-from lieferengpass.source import parse_csv
+from lieferengpass.source import parse_csv, sanitize_csv
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures" / "ux"
 HEADER = (
@@ -89,3 +91,41 @@ def test_datumsumwandlung():
     assert to_iso("") == ""
     assert to_german_date("2027-01-31") == "31.01.2027"
     assert to_german_date("") == ""
+
+
+def _kontakt_zeile() -> str:
+    return (
+        "12345678;9000001;LE2026009999;N/A;Erstmeldung;01.01.2026;01.02.2026;"
+        "01.01.2026;Sonstige;Beispielmed 10 mg;A01AA01;Beispielstoff;nein;"
+        "Beispiel Pharma GmbH;030 1234567;service@example.invalid;Grund;N/A;N/A;"
+        "01.01.2026;Nein;Tablette;versrel"
+    )
+
+
+def test_sanitize_csv_entfernt_kontaktdaten_rettet_rest():
+    payload = (HEADER + "\n" + _kontakt_zeile() + "\n").encode("latin-1")
+    cleaned = sanitize_csv(payload)
+    assert b"030 1234567" not in cleaned
+    assert b"service@example.invalid" not in cleaned
+    meldung = parse_csv(cleaned)[0]
+    assert meldung.arzneimittel == "Beispielmed 10 mg"
+    assert meldung.zulassungsinhaber == "Beispiel Pharma GmbH"
+    assert sanitize_csv(cleaned) == cleaned
+
+
+def test_cache_enthaelt_keine_kontaktdaten(tmp_path, monkeypatch):
+    payload = (HEADER + "\n" + _kontakt_zeile() + "\n").encode("latin-1")
+    monkeypatch.setattr(source, "_fetch", lambda settings, url: payload)
+    settings = source.Settings(
+        base_url="http://example.invalid",
+        cache_dir=tmp_path / "cache",
+        state_dir=tmp_path / "state",
+        cache_ttl=900,
+        today=date(2026, 12, 1),
+    )
+    meldungen = source.load_meldungen(settings)
+    assert len(meldungen) == 1
+    cached = next((tmp_path / "cache").glob("*.csv")).read_bytes()
+    assert b"030 1234567" not in cached
+    assert b"service@example.invalid" not in cached
+    assert b"Telefon" in cached
