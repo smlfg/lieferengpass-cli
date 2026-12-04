@@ -56,6 +56,22 @@ except ImportError:  # pragma: no cover - Paketimport
 
 PASS, FAIL, SKIP = "PASS", "FAIL", "SKIP"
 CRED_RE = re.compile(r"(PASS|PASSWORD|PASSWORT|TOKEN|SECRET|USER|LOGIN|EMAIL|MAIL)", re.I)
+
+
+def _is_credential_env(name: str, tool: str = "") -> bool:
+    """Credential-Verdacht für einen Env-Namen, ohne den Tool-Präfix mitzuprüfen.
+
+    Der Präfix (z. B. LIEFERENGPASS_ für das Tool `lieferengpass`) ist kein Hinweis
+    auf Zugangsdaten. Geprüft wird nur der Rest; LIEFERENGPASS_PASSWORD bleibt ein Treffer.
+    """
+    rest = name
+    base = re.sub(r"[^A-Za-z0-9]+", "_", tool).strip("_").upper()
+    if base:
+        for prefix in (f"{base}_CLI_", f"{base}_"):
+            if rest.upper().startswith(prefix) and len(rest) > len(prefix):
+                rest = rest[len(prefix):]
+                break
+    return bool(CRED_RE.search(rest))
 ENV_LITERAL_RE = re.compile(r'["\']([A-Z][A-Z0-9_]{2,})["\']')
 TOOL_CALL_RE = re.compile(r'os\.environ\.get\(\s*["\']([^"\']+)["\']|os\.getenv\(\s*["\']([^"\']+)["\']|os\.environ\[\s*["\']([^"\']+)["\']\s*\]')
 CHECK_IDS = ["UX00", "UX01", "UX02", "UX03", "UX04", "UX05", "UX06", "UX07", "UX08", "UX09"]
@@ -244,7 +260,7 @@ def _check_ux01(rows: dict[str, CheckRow], spec: UxSpec) -> None:
 
 def _check_ux02(rows: dict[str, CheckRow], ctx: Context) -> None:
     source_names = _source_env_names(ctx.repo)
-    cred_source = sorted(name for name in source_names if CRED_RE.search(name))
+    cred_source = sorted(name for name in source_names if _is_credential_env(name, ctx.tool))
     meta_cred = [str(name) for name in (ctx.spec.meta or {}).get("credential_env", [])]
     if not cred_source and not meta_cred:
         _row(rows, "UX02", True, "keine Credential-Env-Variablen gefunden")
