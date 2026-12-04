@@ -7,7 +7,7 @@ import unicodedata
 from datetime import date, datetime, timedelta
 
 from .errors import AppError
-from .model import Meldung
+from .model import Meldung, pzn_matches
 
 
 def fold(value: str) -> str:
@@ -93,7 +93,7 @@ def filter_meldungen(
             continue
         if wirkstoff and not contains(meldung.wirkstoffe, wirkstoff):
             continue
-        if pzn and meldung.pzn != pzn.strip():
+        if pzn and not pzn_matches(meldung.pzn, pzn):
             continue
         if atc and not fold(meldung.atc).startswith(fold(atc.strip())):
             continue

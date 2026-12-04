@@ -129,3 +129,13 @@ def test_cache_enthaelt_keine_kontaktdaten(tmp_path, monkeypatch):
     assert b"030 1234567" not in cached
     assert b"service@example.invalid" not in cached
     assert b"Telefon" in cached
+
+
+def test_pzn_zeilen_derselben_meldung_werden_zusammengefasst():
+    meldungen = parse_csv((FIXTURES / "lieferengpass_duplikate.csv").read_bytes())
+    assert len(meldungen) == 2
+    gemeinsam = next(
+        m for m in meldungen if m.bearbeitungsnummer == "LE2026004288"
+    )
+    assert gemeinsam.pzn == "11111111, 22222222, 33333333"
+    assert gemeinsam.arzneimittel == "Amoxipen 1000 mg Filmtabletten"

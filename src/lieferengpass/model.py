@@ -42,6 +42,24 @@ def to_german_date(value: str) -> str:
         return text
 
 
+def pzn_values(value: str) -> list[str]:
+    """Zerlegt eine PZN-Spalte in ihre einzelnen PZN (eine Meldung kann mehrere haben)."""
+    return [part.strip() for part in (value or "").split(",") if part.strip()]
+
+
+def pzn_matches(value: str, wanted: str) -> bool:
+    wanted = (wanted or "").strip()
+    return bool(wanted) and wanted in pzn_values(value)
+
+
+def merge_pzn(first: str, second: str) -> str:
+    values = pzn_values(first)
+    for pzn in pzn_values(second):
+        if pzn not in values:
+            values.append(pzn)
+    return ", ".join(values)
+
+
 @dataclass(frozen=True)
 class Meldung:
     pzn: str

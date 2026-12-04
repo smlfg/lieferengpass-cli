@@ -9,14 +9,14 @@ import os
 import time
 import urllib.error
 import urllib.request
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime
 from pathlib import Path
 from urllib.parse import urlsplit
 
 from . import __version__
 from .errors import AppError
-from .model import Meldung, clean, to_iso
+from .model import Meldung, clean, merge_pzn, to_iso
 
 DEFAULT_BASE_URL = (
     "https://anwendungen.pharmnet-bund.de/lieferengpassmeldungen"
@@ -353,9 +353,31 @@ def parse_csv(payload: bytes) -> list[Meldung]:
                 klassifikation=value(row, "klassifikation"),
             )
         )
+    meldungen = _dedupe_by_bearbeitungsnummer(meldungen)
     if not meldungen:
         raise _data_error("die CSV enthält keine Datenzeilen.")
     return meldungen
+
+
+def _dedupe_by_bearbeitungsnummer(meldungen: list[Meldung]) -> list[Meldung]:
+    """Fasst PZN-Zeilen derselben Meldung zu einem Eintrag zusammen."""
+    result: list[Meldung] = []
+    positions: dict[str, int] = {}
+    for meldung in meldungen:
+        key = meldung.bearbeitungsnummer
+        if not key:
+            result.append(meldung)
+            continue
+        position = positions.get(key)
+        if position is None:
+            positions[key] = len(result)
+            result.append(meldung)
+            continue
+        existing = result[position]
+        merged = merge_pzn(existing.pzn, meldung.pzn)
+        if merged != existing.pzn:
+            result[position] = replace(existing, pzn=merged)
+    return result
 
 
 def load_meldungen(settings: Settings) -> list[Meldung]:

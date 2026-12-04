@@ -6,7 +6,7 @@ import argparse
 import sys
 
 from ..errors import AppError
-from ..model import Meldung, to_german_date
+from ..model import Meldung, pzn_matches, pzn_values, to_german_date
 from ..output import emit_json
 from ..source import load_meldungen
 from ..state import load_last_search
@@ -40,7 +40,7 @@ def _find(
     meldungen: list[Meldung], kennung: str, settings
 ) -> list[Meldung]:
     if kennung.isdigit() and len(kennung) == 8:
-        return [m for m in meldungen if m.pzn == kennung]
+        return [m for m in meldungen if pzn_matches(m.pzn, kennung)]
     if kennung.isdigit():
         index = int(kennung)
         treffer = load_last_search(settings)
@@ -49,12 +49,15 @@ def _find(
         referenz = treffer[index - 1]
         nummer = str(referenz.get("bearbeitungsnummer", ""))
         pzn = str(referenz.get("pzn", ""))
-        result = [
+        return [
             m
             for m in meldungen
-            if m.bearbeitungsnummer == nummer and (not pzn or m.pzn == pzn)
+            if m.bearbeitungsnummer == nummer
+            and (
+                not pzn
+                or any(value in pzn_values(m.pzn) for value in pzn_values(pzn))
+            )
         ]
-        return result
     wanted = kennung.casefold()
     return [m for m in meldungen if m.bearbeitungsnummer.casefold() == wanted]
 
